@@ -1,0 +1,20 @@
+Generate Time:       0.18847
+Build Time:          0.02582
+Graph has 131071 nodes and 1864448 undirected edges for degree: 14
+Source: 87481
+Source:                87481
+    i                0.00035
+   td          1     0.00000
+   td        378     0.00000
+    e                0.00000
+   bu      51900     0.00187
+   bu      37550     0.00072
+   bu        395     0.00033
+    c                0.00007
+   td          2     0.00000
+   td          0     0.00000
+Trial Time:          0.00348
+Source: 87481
+Verification:           PASS
+Verification Time:   0.00785
+Average Time:        0.00348

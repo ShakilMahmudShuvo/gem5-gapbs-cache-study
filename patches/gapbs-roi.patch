@@ -1,0 +1,41 @@
+diff --git a/src/benchmark.h b/src/benchmark.h
+index 3a90301..1546cba 100644
+--- a/src/benchmark.h
++++ b/src/benchmark.h
+@@ -15,6 +15,10 @@
+ #include "graph.h"
+ #include "timer.h"
+ #include "util.h"
++
++#ifdef GEM5
++#include <gem5/m5ops.h>
++#endif
+ #include "writer.h"
+ 
+ 
+@@ -57,6 +61,9 @@ class SourcePicker {
+     do {
+       source = udist_();
+     } while (g_.out_degree(source) == 0);
++#ifndef GEM5
++    std::cout << "Source: " << source << std::endl;
++#endif
+     return source;
+   }
+ 
+@@ -104,9 +111,15 @@ void BenchmarkKernel(const CLApp &cli, const GraphT_ &g,
+   double total_seconds = 0;
+   Timer trial_timer;
+   for (int iter=0; iter < cli.num_trials(); iter++) {
++#ifdef GEM5
++    m5_work_begin(0, 0);  // ROI start: gem5 switches to O3 and resets stats
++#endif
+     trial_timer.Start();
+     auto result = kernel(g);
+     trial_timer.Stop();
++#ifdef GEM5
++    m5_work_end(0, 0);    // ROI end: perf runs stop simulating here
++#endif
+     PrintTime("Trial Time", trial_timer.Seconds());
+     total_seconds += trial_timer.Seconds();
+     if (cli.do_analysis() && (iter == (cli.num_trials()-1)))

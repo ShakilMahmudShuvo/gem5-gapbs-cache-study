@@ -1,0 +1,9 @@
+gem5/
+gapbs/
+bin/
+.venv/
+__pycache__/
+logs/
+results/smoke/
+results/raw/
+results/raw_single_trial/

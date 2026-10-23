@@ -1,0 +1,2 @@
+gem5: v24.0.0.1 (https://github.com/gem5/gem5)
+gapbs: 941462c (https://github.com/sbeamer/gapbs) + gapbs-roi.patch
