@@ -32,8 +32,10 @@ To do:
   1 MiB with a 10-cycle hit (12 and 14 cycles for the latency runs); DDR4-2400.
 - GAPBS BFS, unchanged, single-threaded. Inputs: `-g` (Kronecker) and `-u`
   (uniform random), average degree 16, scales 14 and 16.
-- `m5_work_begin`/`m5_work_end` around each BFS trial (`patches/gapbs-roi.patch`),
-  so only the search is measured. Each run does one unmeasured warm-up search,
+- `patches/gapbs-roi.patch` adds the gem5 ROI markers (`m5_work_begin`/`m5_work_end`)
+  around each BFS trial, so only the search is measured; a start-node print is
+  compiled only into the native binary (`bfs_native`), not the simulated one.
+  Each run does one unmeasured warm-up search,
   then 8 measured searches from 8 start nodes. GAPBS picks start nodes from a
   fixed seed, so every configuration uses the same ones.
 
