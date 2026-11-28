@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run sets of gem5 BFS simulations in parallel, skipping ones already done.
 
-Each run writes to results/raw/<name>/ and is marked done by a DONE file
+Each run writes to results/phase1/raw/<name>/ and is marked done by a DONE file
 holding the host wall time in seconds. Perf runs build the graph on the ATOMIC
 core, run one unmeasured warm-up BFS trial on O3, then measure TRIALS trials
 (start nodes) on O3 with one stats section each. Verify runs do a single
@@ -19,7 +19,7 @@ from typing import NamedTuple, Optional
 ROOT = Path(__file__).resolve().parent.parent
 GEM5 = ROOT / "gem5" / "build" / "X86" / "gem5.opt"
 CONFIG = ROOT / "configs" / "bfs_se.py"
-RAW = ROOT / "results" / "raw"
+RAW = ROOT / "results" / "phase1" / "raw"
 
 GRAPHS = ["kron", "urand"]
 L2_SIZES = ["128KiB", "256KiB", "512KiB", "1MiB"]

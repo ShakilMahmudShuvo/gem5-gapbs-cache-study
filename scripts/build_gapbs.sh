@@ -8,7 +8,9 @@ mkdir -p "$ROOT/bin"
 g++ $FLAGS "$ROOT/gapbs/src/bfs.cc" -o "$ROOT/bin/bfs_native"
 g++ $FLAGS -DGEM5 -I"$GEM5/include" "$ROOT/gapbs/src/bfs.cc" -o "$ROOT/bin/bfs_gem5" \
     "$GEM5/util/m5/build/x86/out/libm5.a"
-file "$ROOT/bin/bfs_native" "$ROOT/bin/bfs_gem5"
+# GAPBS converter: writes a graph's edge list (degree data for the analysis).
+g++ $FLAGS "$ROOT/gapbs/src/converter.cc" -o "$ROOT/bin/converter_native"
+file "$ROOT/bin/bfs_native" "$ROOT/bin/bfs_gem5" "$ROOT/bin/converter_native"
 
 # Prefetcher check program (not a study input).
 gcc -O2 -static -DGEM5 -I"$GEM5/include" "$ROOT/scripts/stream.c" -o "$ROOT/bin/stream_gem5" \

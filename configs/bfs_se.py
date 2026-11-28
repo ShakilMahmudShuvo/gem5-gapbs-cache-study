@@ -42,13 +42,37 @@ parser.add_argument("--graph", choices=["kron", "urand"])
 parser.add_argument("--scale", type=int)
 parser.add_argument("--degree", type=int, default=16)
 parser.add_argument("--l1", default="32KiB")
+parser.add_argument("--l1d", default=None, help="L1D size (default: --l1)")
 parser.add_argument("--l2", default="256KiB")
+parser.add_argument(
+    "--snoop-filter-capacity",
+    default=None,
+    help="snoop filter max_capacity (default: gem5's 8MiB)",
+)
 parser.add_argument("--pf", choices=sorted(PREFETCHERS), default="none")
 parser.add_argument("--pf-degree", type=int, default=None)
 parser.add_argument("--l2-latency", type=int, default=DEFAULT_L2_LATENCY)
 parser.add_argument("--warmup-trials", type=int, default=0)
 parser.add_argument("--trials", type=int, default=1, help="measured BFS trials")
 parser.add_argument("--warmup-cpu", choices=["atomic", "o3"], default="o3")
+parser.add_argument(
+    "--roi-debug-flags",
+    default=None,
+    help="comma-separated gem5 debug flags to enable at the first measured trial; "
+    "also prints ROI begin/end ticks (instrumented runs only; does not change timing)",
+)
+parser.add_argument(
+    "--roi-debug-searches",
+    type=int,
+    default=None,
+    help="switch the --roi-debug-flags off again after this many measured searches",
+)
+parser.add_argument(
+    "--env",
+    action="append",
+    default=None,
+    help="KEY=VALUE environment variable for the simulated process (repeatable)",
+)
 parser.add_argument(
     "--verify",
     action="store_true",
@@ -61,12 +85,13 @@ if args.workload == "bfs" and (args.graph is None or args.scale is None):
 PROJECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 cache_hierarchy = PrefetchControlledHierarchy(
-    l1d_size=args.l1,
+    l1d_size=args.l1d or args.l1,
     l1i_size=args.l1,
     l2_size=args.l2,
     l2_prefetcher=args.pf,
     l2_latency=args.l2_latency,
     pf_degree=args.pf_degree,
+    snoop_filter_capacity=args.snoop_filter_capacity,
 )
 processor = SimpleSwitchableProcessor(
     starting_core_type=CPUTypes.ATOMIC,
@@ -93,6 +118,7 @@ else:
 board.set_se_binary_workload(
     binary=BinaryResource(local_path=os.path.join(PROJECT, "bin", binary)),
     arguments=bin_args,
+    env_list=args.env,
 )
 
 
@@ -106,6 +132,16 @@ def on_work_begin():
             processor.switch()  # caches stay warm from graph build
         if trial >= args.warmup_trials:
             m5.stats.reset()
+        if args.roi_debug_flags:
+            if trial == args.warmup_trials:
+                for flag in args.roi_debug_flags.split(","):
+                    m5.debug.flags[flag].enable()
+            if args.roi_debug_searches and (
+                trial == args.warmup_trials + args.roi_debug_searches
+            ):
+                for flag in args.roi_debug_flags.split(","):
+                    m5.debug.flags[flag].disable()
+            print(f"ROI_BEGIN trial={trial} tick={m5.curTick()}", flush=True)
         yield False
     while True:
         yield False
@@ -113,6 +149,8 @@ def on_work_begin():
 
 def on_work_end():
     for trial in range(TOTAL_TRIALS):
+        if args.roi_debug_flags:
+            print(f"ROI_END trial={trial} tick={m5.curTick()}", flush=True)
         if trial < args.warmup_trials:
             yield False
         elif args.verify or trial < TOTAL_TRIALS - 1:

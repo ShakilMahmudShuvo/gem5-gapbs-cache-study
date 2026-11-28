@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Sanity checks, summary tables and figures from results/results.csv and
-results/trials.csv (one row per measured BFS start node).
+"""Sanity checks, summary tables and figures from results/phase1/results.csv and
+results/phase1/trials.csv (one row per measured BFS start node).
 
 Speedups use the total time over all measured start nodes; per-start-node
 speedups give the min-max range and show whether a winner ever flips.
@@ -19,10 +19,10 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 ROOT = Path(__file__).resolve().parent.parent
-CSV = ROOT / "results" / "results.csv"
-TRIALS_CSV = ROOT / "results" / "trials.csv"
-FIGS = ROOT / "results" / "figures"
-SUMMARY = ROOT / "results" / "summary.md"
+CSV = ROOT / "results" / "phase1" / "results.csv"
+TRIALS_CSV = ROOT / "results" / "phase1" / "trials.csv"
+FIGS = ROOT / "results" / "phase1" / "figures"
+SUMMARY = ROOT / "results" / "phase1" / "summary.md"
 
 SWEEP_KIB = [128, 256, 512, 1024]
 BASE_KIB = 256
@@ -30,7 +30,7 @@ IDEAL_KIB = 16384
 BASE_LAT = 10
 GRAPH_LABEL = {"kron": "Kronecker (power-law)", "urand": "Uniform random"}
 PF_LABEL = {"none": "none", "stride": "Stride", "ampm": "AMPM", "bop": "BOP"}
-NATIVE = ROOT / "results" / "native"
+NATIVE = ROOT / "results" / "phase1" / "native"
 
 # Reference categorical palette (slots 1-4), text and grid inks.
 SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"]

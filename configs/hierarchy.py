@@ -40,11 +40,15 @@ class PrefetchControlledHierarchy(PrivateL1PrivateL2CacheHierarchy):
         l2_prefetcher="none",
         l2_latency=DEFAULT_L2_LATENCY,
         pf_degree=None,
+        snoop_filter_capacity=None,
     ):
         super().__init__(l1d_size=l1d_size, l1i_size=l1i_size, l2_size=l2_size)
         self._l2_pf_cls = PREFETCHERS[l2_prefetcher]
         self._l2_latency = l2_latency
         self._pf_degree = pf_degree
+        # None keeps gem5's default (8 MiB). Only the idealized 16 MiB-L1D runs
+        # need more; the value is used only for a sanity panic in the filter.
+        self._snoop_filter_capacity = snoop_filter_capacity
 
     def _make_l2(self):
         # Tag and data are looked up in parallel, so the hit latency is
@@ -103,3 +107,7 @@ class PrefetchControlledHierarchy(PrivateL1PrivateL2CacheHierarchy):
 
         if board.has_coherent_io():
             self._setup_io_cache(board)
+
+        if self._snoop_filter_capacity is not None:
+            for xbar in self.l2buses + [self.membus]:
+                xbar.snoop_filter.max_capacity = self._snoop_filter_capacity

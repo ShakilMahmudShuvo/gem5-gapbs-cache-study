@@ -1,0 +1,206 @@
+gem5-gapbs-cache-study
+======================
+
+Does the best cache upgrade depend on the input graph?
+
+This project simulates breadth-first search (BFS) from the GAP benchmark suite (GAPBS) in
+the gem5 simulator, on Kronecker and uniform random graphs of three sizes. Starting from a
+256 KiB L2 cache, it compares two upgrades: a larger L2 (512 KiB to 4 MiB) and an L2
+prefetcher (Stride or AMPM), alone and combined. It also traces every L2 miss back to the
+BFS step and data structure that caused it.
+
+This file explains how to reproduce every result, step by step. There are two ways:
+
+  A. Rebuild the report's figures and tables from the results included here
+     (no simulation, about 2 minutes, any machine with Python 3).
+  B. Rerun everything from scratch: build gem5 and GAPBS, run the simulations,
+     analyze them and build the report (x86-64 Linux, about 32 CPU-hours).
+
+
+Folder layout
+-------------
+
+  ReadMe                 this file
+  py.sh                  runs the analysis Python (./.venv) with any extra settings it needs
+  configs/
+    bfs_se.py            gem5 system: one core, caches, DDR4 memory, the BFS workload,
+                         statistics saved around each measured search
+    hierarchy.py         private L1/L2 caches; L2 size, hit latency and prefetcher per run
+  patches/
+    gapbs-roi.patch      the only change to GAPBS: gem5 markers around each BFS search
+    VERSIONS             exact gem5 and GAPBS versions
+  scripts/
+    build_gem5_nix.sh    builds gem5 without root access (optional, see step B2)
+    build_gapbs.sh       builds the BFS binaries and the graph converter
+    p2_native.sh         native (non-simulated) BFS step logs and graph edge lists
+    sweep.py             phase 1 simulations (L2 sizes, prefetchers, hit latency)
+    phase2_runs.py       phase 2 simulations (larger graphs, combinations, traced runs)
+    parse_stats.py, analyze.py          phase 1 summary tables and plots
+    p2_*.py              phase 2 analysis (see step B8)
+    stream.c             small sequential-read program used to check the prefetchers
+  report/
+    build_report.py      builds the report (.docx); every number is computed from results/
+  results/
+    phase1/              phase 1 summary: results.csv, trials.csv, summary.md, figures/
+    phase2/analysis/     all analysis tables (CSV) behind the report
+    phase2/report_data/  figures and data.json for the report (made in step A or B9)
+    phase2/E5_steps/     native BFS step logs; phase2/E3_degrees/ graph sizes
+
+Raw simulator output is not included (several GB). Step B regenerates it into
+results/phase1/raw/ and results/phase2/runs/.
+
+
+A. Rebuild the figures, tables and report from the included results
+--------------------------------------------------------------------
+
+    python3 -m venv .venv
+    .venv/bin/pip install numpy matplotlib python-docx==1.1.2
+    ./py.sh scripts/p2_report_data.py
+    ./py.sh report/build_report.py
+
+The first script writes the six figures, data.json and provenance.md to
+results/phase2/report_data/. The second writes report/build/final_report.docx. The builder
+checks every claim in the text against the data and stops with "claim does not hold" if one
+fails. (We used numpy 2.5.5, matplotlib 3.11.2 and python-docx 1.1.2. On a normal system
+./py.sh simply runs .venv/bin/python.)
+
+
+B. Reproduce everything from scratch
+------------------------------------
+
+B0. Requirements
+
+  - x86-64 Linux. Each simulation uses one core; the run scripts start up to 32 at once.
+  - gem5's build tools: g++ 13, Python 3.12, SCons 4.5, zlib, m4
+    (https://www.gem5.org/documentation/general_docs/building).
+  - About 4 GB of disk for gem5 and 2 GB for simulation output.
+  - Time: about 32 CPU-hours of simulation in total (phase 1: about 6, phase 2: about 26).
+    With 32 runs in parallel this is a few hours. Single runs take 1.5-4 minutes at
+    graph scale 14, 6-17 minutes at scale 16 and 30-65 minutes at scale 18.
+
+B1. Get the sources (from this folder)
+
+    git clone https://github.com/gem5/gem5.git
+    git -C gem5 checkout v24.0.0.1
+    git clone https://github.com/sbeamer/gapbs.git
+    git -C gapbs checkout 941462c
+    git -C gapbs apply ../patches/gapbs-roi.patch
+
+  We ran a gem5 fork at commit e19e900df5, which is v24.0.0.1 plus an unused tracing probe.
+  Upstream v24.0.0.1 should give the same results.
+
+B2. Build gem5 and its m5 library
+
+    (cd gem5 && scons build/X86/gem5.opt -j"$(nproc)" --ignore-style)
+    (cd gem5/util/m5 && scons build/x86/out/m5)
+
+  Without root access, scripts/build_gem5_nix.sh builds gem5 inside a nix shell instead
+  (gcc 13, Python 3.12, SCons 4.5.2). It prints EXIT=0 when done.
+  Check: gem5/build/X86/gem5.opt and gem5/util/m5/build/x86/out/libm5.a exist.
+
+B3. Build the benchmark binaries
+
+    scripts/build_gapbs.sh
+
+  Writes bin/bfs_gem5 (simulated), bin/bfs_native (runs on the host), bin/converter_native
+  and bin/stream_gem5. With g++ 13.3.0 (Ubuntu 24.04), bin/bfs_gem5 has md5
+  ca21a71fd4ecb50286032bead4346c63. The trace analysis in step B8 finds the BFS arrays
+  through instruction addresses of this binary (constants in scripts/p2_trace_model.py,
+  p2_e3_map.py and p2_bu_scan.py). If your compiler gives a different binary, update them
+  from `objdump -d bin/bfs_gem5` (functions BUStep, TDStep, DOBFS); the scripts' own checks
+  fail if an address is wrong.
+
+B4. Smoke test (about 5 minutes)
+
+    gem5/build/X86/gem5.opt -re -d results/smoke configs/bfs_se.py \
+        --graph kron --scale 14 --l2 256KiB --pf none --l2-latency 10 \
+        --warmup-trials 1 --trials 8
+    python3 - <<'EOF'
+    c = i = 0
+    for l in open("results/smoke/stats.txt"):
+        if l.startswith("board.processor.switch.core.numCycles "): c += float(l.split()[1])
+        if l.startswith("board.processor.switch.core.commitStats0.numInsts "): i += float(l.split()[1])
+    print(f"instructions {i:.0f}  cycles {c:.0f}  CPI {c / i:.2f}")
+    EOF
+
+  Expected: instructions 10440808, cycles 18181160, CPI 1.74. With another compiler or
+  gem5 build the instruction count should still match; cycles may differ slightly.
+
+B5. Native step logs and graph edge lists (seconds)
+
+    bash scripts/p2_native.sh
+
+  Writes results/phase2/E5_steps/ and results/phase2/E3_degrees/ (existing files are kept).
+
+B6. Phase 1 simulations (60 runs, scales 14 and 16)
+
+    python3 scripts/sweep.py verify l2 ideal pf ampm lat pfdeg -j 32
+
+  L2 sizes of 128 KiB to 16 MiB, 512 KiB and 1 MiB at 10, 12 and 14 cycles, Stride at
+  degree 4, 8 and 16, AMPM, and BOP. Output: results/phase1/raw/<run>/. Run names read
+  <graph>-s<scale>-l2_<size>-pf_<prefetcher>[-lat<cycles>]. Optional summary:
+  `python3 scripts/parse_stats.py` then `./py.sh scripts/analyze.py`.
+  Optional prefetcher check (4 runs, a sequential read of 16 MiB):
+
+    for pf in none stride ampm bop; do
+      d=results/phase1/raw/stream-l2_256KiB-pf_$pf
+      gem5/build/X86/gem5.opt -re -d $d configs/bfs_se.py --workload stream --pf $pf && echo 0 > $d/DONE
+    done
+
+B7. Phase 2 simulations (100 runs)
+
+    python3 scripts/phase2_runs.py --dry-run det rebuild e1 e4 e2 ideal pilot e3map e3exec e3map8 e3pilot e3
+    python3 scripts/phase2_runs.py det rebuild e1 e4 e2 ideal pilot e3map e3exec e3map8 e3pilot e3 -j 32
+
+  The first line only prints the commands. Each run writes results/phase2/runs/<set>/<run>/
+  and is skipped later if it has a DONE file. The sets:
+
+    det      baseline rerun (its statistics must equal the same run in e4)
+    rebuild  the phase 1 configurations used in the report, on the current build
+    e1       512 KiB and 1 MiB L2 combined with Stride or AMPM
+    e4       baseline, 1 MiB L2 and AMPM with BFS step timing (scales 14, 16)
+    e2       2 and 4 MiB L2s, and the scale-18 set
+    ideal    caches large enough to hold all data (for the CPI stack)
+    pilot, e3map, e3exec, e3map8, e3pilot, e3
+             instruction traces, address maps and gem5's L2 access log, used to trace each
+             L2 miss to its array and BFS step (logging never changes timing)
+
+  Each run builds the graph on a fast core, runs one warm-up search and 8 measured searches
+  from fixed start nodes; stats.txt has one section per measured search.
+
+B8. Analysis (in this order; everything goes to results/phase2/analysis/)
+
+    python3 scripts/p2_parse.py           # runs.csv, searches.csv
+    python3 scripts/p2_speedups.py        # speedups.csv, interaction.csv
+    python3 scripts/p2_steps.py           # steps.csv, step_summary.csv
+    python3 scripts/p2_phase_speedups.py  # phase_cycles.csv
+    python3 scripts/p2_startnodes.py      # startnodes.csv
+    for i in "kron 14" "kron 16" "urand 14" "urand 16"; do ./py.sh scripts/p2_e3_map.py $i; done
+    ./py.sh scripts/p2_e3_l2.py results/phase2/runs/e3/*
+    python3 scripts/p2_e3_summary.py      # e3_summary.csv
+    for i in "kron 14" "kron 16" "urand 14" "urand 16"; do ./py.sh scripts/p2_bu_scan.py $i; done
+    python3 scripts/p2_rebuild_check.py   # optional: rebuild runs vs phase 1 runs
+
+  Every script checks its own results and stops with "PROBLEM: ..." if a check fails:
+  every run has 8 measured searches; per search, the BFS step timers add up to gem5's cycle
+  count exactly; the traced L2 misses and hits equal gem5's statistics exactly; the traced
+  arrays have the expected sizes.
+
+B9. Figures and report: run the two commands of part A.
+
+  Optional PDF: `soffice --headless --convert-to pdf --outdir report/build report/build/final_report.docx`
+
+
+Where each result in the report comes from
+------------------------------------------
+
+  Report item                          File in results/phase2/analysis/
+  Table 3, Figure 1 (baseline, CPI)    runs.csv
+  Figure 2 (cycles per BFS step)       phase_cycles.csv
+  Figure 3 (L2 misses by array)        e3_summary.csv
+  Section 3.3 (bottom-up scan)         bu_scan.csv
+  Table 4, Figures 4 and 5 (speedups)  speedups.csv, interaction.csv
+  Table 5 (costs)                      runs.csv
+  Section 4.2 (start nodes)            startnodes.csv
+
+results/phase2/report_data/provenance.md lists the gem5 statistics behind each column.

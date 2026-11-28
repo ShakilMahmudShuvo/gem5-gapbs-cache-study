@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Collect ROI stats from results/raw/*/ into results/results.csv and
-results/trials.csv.
+"""Collect ROI stats from results/phase1/raw/*/ into results/phase1/results.csv and
+results/phase1/trials.csv.
 
 Each perf run has one stats.txt section per measured BFS trial (start node).
 results.csv sums the counters over all trials of a run; trials.csv keeps one
@@ -14,9 +14,9 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-RAW = ROOT / "results" / "raw"
-OUT = ROOT / "results" / "results.csv"
-TRIALS_OUT = ROOT / "results" / "trials.csv"
+RAW = ROOT / "results" / "phase1" / "raw"
+OUT = ROOT / "results" / "phase1" / "results.csv"
+TRIALS_OUT = ROOT / "results" / "phase1" / "trials.csv"
 
 CORE = "board.processor.switch.core"
 L1D = "board.cache_hierarchy.l1d-cache-0"

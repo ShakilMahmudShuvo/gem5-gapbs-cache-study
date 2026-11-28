@@ -1,0 +1,5 @@
+input,search,vertices_examined,n,neighbors_read,deg_sum_examined,read_share,avg_read_per_vertex,avg_degree_examined,distinct_examined,mean_degree_distinct,zero_degree_share_distinct,lines_per_distinct,nb_lines_touched,nb_lines_total,nb_touched_mib,nb_touched_share
+kron-s14,1,19170,16381,15256,155968,0.0978,0.8,8.14,14620,10.61,0.2618,0.399,5837,26616,0.356,0.2193
+urand-s14,1,2485,16384,2950,74970,0.0393,1.19,30.17,2485,30.17,0.0,1.011,2513,32714,0.153,0.0768
+urand-s16,1,34971,65536,76729,1097128,0.0699,2.19,31.37,34971,31.37,0.0,1.075,37578,131025,2.294,0.2868
+kron-s16,1,105559,65536,73145,951076,0.0769,0.69,9.01,62714,15.05,0.3001,0.363,22747,113706,1.388,0.2001

@@ -2,8 +2,13 @@ gem5/
 gapbs/
 bin/
 .venv/
-__pycache__/
+.buildvenv/
 logs/
-results/smoke/
-results/raw/
-results/raw_single_trial/
+m5out/
+__pycache__/
+results/phase1/raw/
+results/phase2/runs/
+results/phase2/E3_degrees/*.el
+results/phase2/analysis/*.npz
+report/build/
+report/template/
